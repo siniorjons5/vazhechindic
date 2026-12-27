@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Wordchin Dictionary Builder - استخراج واژگان فارسی</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-base: #0B0F19;
+      --bg-surface: #111827;
+      --bg-card: #151E2E;
+      --border-color: #1F2937;
+      --accent: #10B981;
+      --accent-hover: #34D399;
+      --accent-bg: rgba(16, 185, 129, 0.1);
+      --text-main: #F3F4F6;
+      --text-muted: #9CA3AF;
+      --text-dark: #022C22;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Vazirmatn', system-ui, -apple-system, sans-serif;
+      background: var(--bg-base);
+      color: var(--text-main);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    .header {
+      background: #0E1524;
+      border-bottom: 1px solid var(--border-color);
+      padding: 12px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-logo {
+      width: 36px;
+      height: 36px;
+      background: linear-gradient(135deg, rgba(16,185,129,0.2), rgba(13,148,136,0.4));
+      border: 1px solid var(--accent);
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      color: var(--accent);
+      font-size: 18px;
+    }
+    .brand-title { font-size: 16px; font-weight: 800; }
+    .brand-subtitle { font-size: 11px; color: var(--accent); font-weight: 600; }
+    .container {
+      max-width: 1360px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 20px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .grid-kpi {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 16px;
+    }
+    .kpi-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-color);
+      border-radius: 14px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .kpi-title { font-size: 12px; color: var(--text-muted); font-weight: 600; }
+    .kpi-value { font-size: 26px; font-weight: 900; color: #fff; font-family: 'JetBrains Mono', monospace; margin: 8px 0; }
+    .kpi-desc { font-size: 11px; color: var(--text-muted); }
+    .main-grid {
+      display: grid;
+      grid-template-columns: 7fr 5fr;
+      gap: 20px;
+    }
+    @media (max-width: 960px) {
+      .main-grid { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-color);
+      border-radius: 14px;
+      padding: 20px;
+    }
+    .card-title {
+      font-size: 14px;
+      font-weight: 700;
+      border-bottom: 1px solid var(--border-color);
+      padding-bottom: 12px;
+      margin-bottom: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .dropzone {
+      border: 2px dashed #374151;
+      border-radius: 12px;
+      padding: 28px;
+      text-align: center;
+      background: rgba(15, 23, 42, 0.4);
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .dropzone:hover {
+      border-color: var(--accent);
+      background: rgba(16, 185, 129, 0.05);
+    }
+    button, .btn {
+      font-family: inherit;
+      cursor: pointer;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      padding: 8px 16px;
+      font-size: 12px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.2s;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: var(--text-dark);
+      box-shadow: 0 4px 12px rgba(16, 185, 129, 0.2);
+    }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-secondary {
+      background: #1E293B;
+      color: #F3F4F6;
+      border-color: #334155;
+    }
+    .btn-secondary:hover { background: #334155; }
+    .progress-bar-wrap {
+      width: 100%;
+      height: 8px;
+      background: #0E1524;
+      border-radius: 9999px;
+      overflow: hidden;
+      margin: 10px 0;
+      border: 1px solid #1F2937;
+    }
+    .progress-bar {
+      height: 100%;
+      background: linear-gradient(90deg, #14B8A6, var(--accent));
+      width: 0%;
+      transition: width 0.2s ease;
+    }
+    .telemetry {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .telemetry-item {
+      background: rgba(15, 23, 42, 0.6);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+    .telemetry-lbl { font-size: 10px; color: var(--text-muted); }
+    .telemetry-val { font-size: 12px; font-weight: bold; font-family: 'JetBrains Mono', monospace; margin-top: 2px; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: right;
+      font-size: 12px;
+      margin-top: 12px;
+    }
+    th, td {
+      padding: 10px 12px;
+      border-bottom: 1px solid #1F2937;
+    }
+    th { color: var(--text-muted); font-size: 11px; background: rgba(15, 23, 42, 0.7); }
+    tr:hover td { background: rgba(15, 23, 42, 0.4); }
+    input[type="text"], textarea, select {
+      font-family: inherit;
+      background: #0E1524;
+      border: 1px solid #374151;
+      border-radius: 8px;
+      color: #fff;
+      padding: 8px 12px;
+      font-size: 12px;
+      outline: none;
+    }
+    input[type="text"]:focus, textarea:focus, select:focus {
+      border-color: var(--accent);
+    }
+    .footer {
+      background: #090D16;
+      border-top: 1px solid var(--border-color);
+      padding: 8px 24px;
+      font-size: 11px;
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div class="brand">
+      <div class="brand-logo">و</div>
+      <div>
+        <div class="brand-title">WORDCHIN DICTIONARY STUDIO</div>
+        <div class="brand-subtitle">استخراج و سازماندهی واژگان زبان فارسی</div>
+      </div>
+    </div>
+    <div style="display:flex; gap:8px;">
+      <button class="btn btn-secondary" onclick="openPasteModal()">جای‌گذاری مستقیم متن</button>
+      <button class="btn btn-secondary" onclick="exportTXT()">خروجی TXT</button>
+      <button class="btn btn-secondary" onclick="exportJSON()">خروجی JSON</button>
+      <button class="btn btn-secondary" onclick="exportCSV()">خروجی CSV</button>
+    </div>
+  </header>
+
+  <div class="container">
+    <!-- Top KPI cards -->
+    <div class="grid-kpi">
+      <div class="kpi-card">
+        <div class="kpi-title">کل کلمات شناسایی‌شده</div>
+        <div class="kpi-value" id="kpiTotal">۰</div>
+        <div class="kpi-desc">شمارش کل کلمات اسکن‌شده ورودی</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-title">واژگان یکتا (حداقل ۴ حرف)</div>
+        <div class="kpi-value" id="kpiUnique" style="color: #38BDF8;">۰</div>
+        <div class="kpi-desc">بانک واژگان یکتای ذخیره‌شده</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-title">واژگان تأییدشده</div>
+        <div class="kpi-value" id="kpiApproved" style="color: #34D399;">۰</div>
+        <div class="kpi-desc">واژگان معتبر بازی وردچین</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-title">حجم داده‌های پردازش‌شده</div>
+        <div class="kpi-value" id="kpiSize" style="color: #FBBF24;">۰ مگابایت</div>
+        <div class="kpi-desc">ذخیره‌سازی پایدار در IndexedDB</div>
+      </div>
+    </div>
+
+    <!-- Main Grid -->
+    <div class="main-grid">
+      <!-- Left: Import Panel -->
+      <div class="card">
+        <div class="card-title">
+          <span>ورود و پردازش منابع متنی (TXT, CSV, JSON)</span>
+          <button class="btn btn-secondary" style="font-size:11px; padding:4px 8px;" onclick="loadSampleData()">بارگذاری نمونه‌های فارسی</button>
+        </div>
+
+        <div class="dropzone" onclick="document.getElementById('fileInput').click()">
+          <input type="file" id="fileInput" multiple accept=".txt,.csv,.json" style="display:none;" onchange="handleFiles(this.files)">
+          <div style="font-size:14px; font-weight:bold; margin-bottom:4px;">فایل‌ها را به اینجا بکشید یا برای انتخاب کلیک کنید</div>
+          <div style="font-size:11px; color:var(--text-muted);">پشتیبانی از فایل‌های متنی بسیار حجیم با پردازش قطعه‌بندی Chunk (بدون هنگ کردن مرورگر)</div>
+        </div>
+
+        <div id="fileList" style="margin-top:14px; max-height:160px; overflow-y:auto;"></div>
+
+        <div style="margin-top:16px; display:flex; justify-content:space-between; align-items:center;">
+          <span id="queueInfo" style="font-size:11px; color:var(--text-muted);">هیچ فایلی انتخاب نشده است.</span>
+          <button id="btnStart" class="btn btn-primary" onclick="startExtraction()" disabled>شروع استخراج واژگان</button>
+        </div>
+      </div>
+
+      <!-- Right: Live Monitor & Top Words -->
+      <div style="display:flex; flex-direction:column; gap:20px;">
+        <div class="card">
+          <div class="card-title">
+            <span>نمایشگر لحظه‌ای پردازش</span>
+            <span id="monitorStatus" style="font-family:'JetBrains Mono'; font-size:11px; color:var(--text-muted);">آماده به کار</span>
+          </div>
+
+          <div style="display:flex; justify-content:space-between; font-size:12px;">
+            <span id="taskName">وظیفه جاری: آماده</span>
+            <span id="progressText" style="font-weight:bold; color:var(--accent);">۰٪</span>
+          </div>
+
+          <div class="progress-bar-wrap">
+            <div id="progressBar" class="progress-bar"></div>
+          </div>
+
+          <div class="telemetry">
+            <div class="telemetry-item">
+              <div class="telemetry-lbl">حجم پردازش‌شده</div>
+              <div class="telemetry-val" id="telBytes">۰ مگابایت</div>
+            </div>
+            <div class="telemetry-item">
+              <div class="telemetry-lbl">سرعت پردازش</div>
+              <div class="telemetry-val" id="telSpeed">۰ MB/s</div>
+            </div>
+            <div class="telemetry-item">
+              <div class="telemetry-lbl">کلمات استخراج‌شده</div>
+              <div class="telemetry-val" id="telWords">۰</div>
+            </div>
+            <div class="telemetry-item">
+              <div class="telemetry-lbl">زمان سپری‌شده</div>
+              <div class="telemetry-val" id="telTime">00:00</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Top Words Bars -->
+        <div class="card">
+          <div class="card-title">بیشترین فراوانی واژگان فارسی</div>
+          <div id="topWordsContainer" style="display:flex; flex-direction:column; gap:8px;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Vocabulary Table Card -->
+    <div class="card">
+      <div class="card-title">
+        <div style="display:flex; align-items:center; gap:12px;">
+          <span>جدول بانک واژگان</span>
+          <input type="text" id="searchInput" placeholder="جست‌وجوی واژه..." oninput="handleSearch(this.value)" style="width:220px;">
+          <select id="lengthFilter" onchange="filterByLength(this.value)">
+            <option value="">همه طول‌ها (۴+ حرف)</option>
+            <option value="4">فقط ۴ حرفی</option>
+            <option value="5">فقط ۵ حرفی</option>
+            <option value="6">فقط ۶ حرفی</option>
+            <option value="7">فقط ۷ حرفی</option>
+          </select>
+        </div>
+        <div>
+          <button class="btn btn-secondary" onclick="addManualWordPrompt()">افزودن دستی واژه</button>
+        </div>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th style="width:60px; text-align:center;">شماره</th>
+            <th>واژه</th>
+            <th style="text-align:center;">تعداد حروف فارسی</th>
+            <th style="text-align:center;">فراوانی</th>
+            <th style="text-align:center;">وضعیت</th>
+            <th style="text-align:left;">عملیات</th>
+          </tr>
+        </thead>
+        <tbody id="tableBody"></tbody>
+      </table>
+
+      <div style="margin-top:14px; display:flex; justify-content:space-between; align-items:center; font-size:12px; color:var(--text-muted);">
+        <span id="pageInfo">نمایش ۱ تا ۵۰</span>
+        <div style="display:flex; gap:6px;">
+          <button class="btn btn-secondary" onclick="changePage(-1)">صفحه قبل</button>
+          <button class="btn btn-secondary" onclick="changePage(1)">صفحه بعد</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="footer">
+    <div>
+      <span style="color:#10B981;">●</span> پایگاه داده IndexedDB: متصل (۱۰۰٪ محلی و آفلاین)
+    </div>
+    <div>Wordchin Dictionary Studio v1.0 | UTF-8 Encoding</div>
+  </footer>
+
+  <script>
+    // Database Setup
+    let db;
+    const DB_NAME = 'WordchinPersianDB';
+    const STORE_NAME = 'words';
+
+    function initDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = e => {
+          const d = e.target.result;
+          if (!d.objectStoreNames.contains(STORE_NAME)) {
+            const s = d.createObjectStore(STORE_NAME, { keyPath: 'word' });
+            s.createIndex('frequency', 'frequency', { unique: false });
+            s.createIndex('length', 'length', { unique: false });
+          }
+        };
+        req.onsuccess = e => {
+          db = e.target.result;
+          resolve(db);
+        };
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    // Normalization & Letter Counting
+    const PERSIAN_LETTERS_REGEX = /^[آابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهیئء\u200C]+$/;
+    const PERSIAN_ONLY_CHARS = /[آابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهیئء]/g;
+
+    function countPersianLetters(w) {
+      const m = w.match(PERSIAN_ONLY_CHARS);
+      return m ? m.length : 0;
+    }
+
+    function normalizeText(text) {
+      return text
+        .replace(/[\u064B-\u065F\u0670\u0640]/g, '') // Remove diacritics & tatweel
+        .replace(/[\u064A\u0649]/g, 'ی') // ي, ى -> ی
+        .replace(/[\u0643\u06AA]/g, 'ک') // ك, ڬ -> ک
+        .replace(/[\u06C0\u0629]/g, 'ه') // ۀ, ة -> ه
+        .replace(/[\u0623\u0625\u0671]/g, 'ا') // أ, إ, ٱ -> ا
+        .replace(/[0-9\u06F0-\u06F9\u0660-\u0669]/g, ' ') // digits to space
+        .replace(/\u200C{2,}/g, '\u200C');
+    }
+
+    // In-memory working cache
+    let selectedFiles = [];
+    let allWordsList = [];
+    let currentPage = 1;
+    const pageSize = 50;
+    let currentFilter = { search: '', length: null };
+
+    function handleFiles(files) {
+      selectedFiles = Array.from(files);
+      const listEl = document.getElementById('fileList');
+      listEl.innerHTML = selectedFiles.map(f =>
+        '<div style="padding:6px 10px; background:#0E1524; border:1px solid #1F2937; border-radius:6px; margin-bottom:4px; font-size:11px; display:flex; justify-content:space-between;">' +
+        '<span>' + f.name + '</span><span style="font-family:monospace;">' + (f.size / (1024*1024)).toFixed(2) + ' MB</span></div>'
+      ).join('');
+      document.getElementById('queueInfo').innerText = selectedFiles.length + ' فایل آماده پردازش است.';
+      document.getElementById('btnStart').disabled = selectedFiles.length === 0;
+    }
+
+    async function loadSampleData() {
+      const sample = `به نام خداوند جان و خرد کزین برتر اندیشه برنگذرد
+خداوند نام و خداوند جای خداوند روزی ده رهنمای
+کتاب زندگی آسمان فرهنگ اندیشه دانشگاه پرورش بهار امید پیروزی همبستگی روشنایی زیبایی دانش‌آموز کتابخانه آرامش آفرینش
+کتاب کتاب کتاب زندگی زندگی زندگی آسمان آسمان
+من تو یکی او تا که به چه دل گل راه لب سر تن جان
+کلمات عربی با ي و ك: كتاب، زنگی، حركت، تفكيك، پيوند، پيروزی، زيبايی.
+کلمات با اعراب: کِتَابٌ، زِندِگِیِ، آسِمَانُ، مُعَلِّمْ.`;
+      await processRawString(sample, 'متن_نمونه_فارسی.txt');
+    }
+
+    async function processRawString(str, name) {
+      const norm = normalizeText(str);
+      const tokens = norm.split(/[\s\r\n\t,،.؛;:!؟?«»"'/\\|()[\]{}<>_\-—–+*&%$#@^~`=]+/);
+      const map = new Map();
+
+      tokens.forEach(tok => {
+        const cleaned = tok.replace(/^[\s\u200C]+/, '').replace(/[\s\u200C]+$/, '');
+        if (PERSIAN_LETTERS_REGEX.test(cleaned) && countPersianLetters(cleaned) >= 4) {
+          map.set(cleaned, (map.get(cleaned) || 0) + 1);
+        }
+      });
+
+      await saveBatchToDB(map);
+      await loadData();
+    }
+
+    async function saveBatchToDB(map) {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction([STORE_NAME], 'readwrite');
+        const st = tx.objectStore(STORE_NAME);
+        map.forEach((freq, word) => {
+          const req = st.get(word);
+          req.onsuccess = () => {
+            const ex = req.result;
+            if (ex) {
+              ex.frequency += freq;
+              st.put(ex);
+            } else {
+              st.add({ word, length: countPersianLetters(word), frequency: freq, status: 'approved' });
+            }
+          };
+        });
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    // Chunked file extraction with carryOver buffer
+    async function startExtraction() {
+      if (selectedFiles.length === 0) return;
+      document.getElementById('btnStart').disabled = true;
+      document.getElementById('monitorStatus').innerText = 'در حال پردازش...';
+
+      const chunkSize = 1024 * 1024 * 2; // 2MB
+      const startTime = performance.now();
+
+      for (let f = 0; f < selectedFiles.length; f++) {
+        const file = selectedFiles[f];
+        document.getElementById('taskName').innerText = 'وظیفه جاری: ' + file.name;
+        let offset = 0;
+        let carryOver = '';
+        const wordMap = new Map();
+        const decoder = new TextDecoder('utf-8', { stream: true });
+
+        while (offset < file.size) {
+          const next = Math.min(offset + chunkSize, file.size);
+          const isLast = next >= file.size;
+          const slice = file.slice(offset, next);
+          const buf = await slice.arrayBuffer();
+          const decoded = decoder.decode(buf, { stream: !isLast });
+
+          const text = carryOver + decoded;
+          carryOver = '';
+
+          let toProcess = text;
+          if (!isLast && text.length > 0) {
+            let lastDelim = -1;
+            for (let i = text.length - 1; i >= 0; i--) {
+              if (/[\s\r\n\t,،.؛;:!؟?«»"'/\\|()[\]{}<>_\-—–+*&%$#@^~`=0-9]/.test(text[i])) {
+                lastDelim = i;
+                break;
+              }
+            }
+            if (lastDelim >= 0) {
+              carryOver = text.slice(lastDelim + 1);
+              toProcess = text.slice(0, lastDelim + 1);
+            }
+          }
+
+          if (toProcess) {
+            const norm = normalizeText(toProcess);
+            const tokens = norm.split(/[\s\r\n\t,،.؛;:!؟?«»"'/\\|()[\]{}<>_\-—–+*&%$#@^~`=]+/);
+            tokens.forEach(tok => {
+              const cleaned = tok.replace(/^[\s\u200C]+/, '').replace(/[\s\u200C]+$/, '');
+              if (PERSIAN_LETTERS_REGEX.test(cleaned) && countPersianLetters(cleaned) >= 4) {
+                wordMap.set(cleaned, (wordMap.get(cleaned) || 0) + 1);
+              }
+            });
+          }
+
+          offset = next;
+          const pct = Math.round((offset / file.size) * 100);
+          document.getElementById('progressBar').style.width = pct + '%';
+          document.getElementById('progressText').innerText = pct + '٪';
+          document.getElementById('telBytes').innerText = (offset / (1024*1024)).toFixed(1) + ' MB';
+          const elapsed = (performance.now() - startTime) / 1000;
+          document.getElementById('telSpeed').innerText = (elapsed > 0 ? (offset / (1024*1024) / elapsed).toFixed(1) : 0) + ' MB/s';
+          document.getElementById('telWords').innerText = wordMap.size.toLocaleString('fa-IR');
+          const m = Math.floor(elapsed / 60); const s = Math.floor(elapsed % 60);
+          document.getElementById('telTime').innerText = String(m).padStart(2,'0') + ':' + String(s).padStart(2,'0');
+
+          await new Promise(r => setTimeout(r, 0)); // keep UI snappy
+        }
+
+        await saveBatchToDB(wordMap);
+      }
+
+      document.getElementById('monitorStatus').innerText = 'تکمیل شد';
+      document.getElementById('btnStart').disabled = false;
+      selectedFiles = [];
+      document.getElementById('fileList').innerHTML = '';
+      await loadData();
+    }
+
+    async function loadData() {
+      return new Promise((resolve) => {
+        const tx = db.transaction([STORE_NAME], 'readonly');
+        const st = tx.objectStore(STORE_NAME);
+        const req = st.getAll();
+        req.onsuccess = () => {
+          allWordsList = req.result || [];
+          allWordsList.sort((a,b) => b.frequency - a.frequency);
+          updateUI();
+          resolve();
+        };
+      });
+    }
+
+    function updateUI() {
+      const totalWords = allWordsList.reduce((acc, w) => acc + w.frequency, 0);
+      document.getElementById('kpiTotal').innerText = totalWords.toLocaleString('fa-IR');
+      document.getElementById('kpiUnique').innerText = allWordsList.length.toLocaleString('fa-IR');
+      document.getElementById('kpiApproved').innerText = allWordsList.length.toLocaleString('fa-IR');
+      document.getElementById('kpiSize').innerText = (allWordsList.length * 40 / 1024).toFixed(1) + ' KB';
+
+      // Render top words
+      const top6 = allWordsList.slice(0, 6);
+      const maxF = top6.length > 0 ? top6[0].frequency : 1;
+      const topEl = document.getElementById('topWordsContainer');
+      topEl.innerHTML = top6.map((w, i) =>
+        '<div><div style="display:flex; justify-content:space-between; font-size:11px; margin-bottom:2px;">' +
+        '<span>#' + (i+1) + ' <b>' + w.word + '</b></span><span style="font-family:monospace; color:#34D399;">' + w.frequency.toLocaleString('fa-IR') + '</span></div>' +
+        '<div style="height:6px; background:#0E1524; border-radius:4px; overflow:hidden;">' +
+        '<div style="height:100%; width:' + Math.round((w.frequency/maxF)*100) + '%; background:linear-gradient(90deg,#10B981,#34D399);"></div></div></div>'
+      ).join('');
+
+      renderTable();
+    }
+
+    function renderTable() {
+      let filtered = allWordsList;
+      if (currentFilter.search) {
+        filtered = filtered.filter(w => w.word.includes(currentFilter.search));
+      }
+      if (currentFilter.length) {
+        filtered = filtered.filter(w => w.length === parseInt(currentFilter.length));
+      }
+
+      const start = (currentPage - 1) * pageSize;
+      const paginated = filtered.slice(start, start + pageSize);
+
+      const tbody = document.getElementById('tableBody');
+      tbody.innerHTML = paginated.map((item, idx) =>
+        '<tr><td style="text-align:center; font-family:monospace; color:#9CA3AF;">' + (start + idx + 1) + '</td>' +
+        '<td><b>' + item.word + '</b></td>' +
+        '<td style="text-align:center;"><span style="background:#1E293B; padding:2px 8px; border-radius:4px;">' + item.length + ' حرف</span></td>' +
+        '<td style="text-align:center; font-family:monospace; font-weight:bold; color:#34D399;">' + item.frequency.toLocaleString('fa-IR') + '</td>' +
+        '<td style="text-align:center;"><span style="color:#34D399; font-size:11px;">تأییدشده</span></td>' +
+        '<td style="text-align:left;"><button class="btn btn-secondary" style="padding:2px 6px; font-size:10px; color:#F87171;" onclick="deleteWord(\\'' + item.word + '\\')">حذف</button></td></tr>'
+      ).join('');
+
+      document.getElementById('pageInfo').innerText = 'نمایش ' + (filtered.length > 0 ? (start + 1) : 0) + ' تا ' + Math.min(start + pageSize, filtered.length) + ' از ' + filtered.length.toLocaleString('fa-IR') + ' واژه';
+    }
+
+    function handleSearch(val) {
+      currentFilter.search = val.trim();
+      currentPage = 1;
+      renderTable();
+    }
+
+    function filterByLength(val) {
+      currentFilter.length = val || null;
+      currentPage = 1;
+      renderTable();
+    }
+
+    function changePage(delta) {
+      const maxPages = Math.ceil(allWordsList.length / pageSize) || 1;
+      currentPage = Math.max(1, Math.min(maxPages, currentPage + delta));
+      renderTable();
+    }
+
+    async function deleteWord(w) {
+      if (confirm('حذف واژه «' + w + '»؟')) {
+        const tx = db.transaction([STORE_NAME], 'readwrite');
+        tx.objectStore(STORE_NAME).delete(w);
+        tx.oncomplete = () => loadData();
+      }
+    }
+
+    async function addManualWordPrompt() {
+      const w = prompt('واژه جدید فارسی را وارد کنید (حداقل ۴ حرف):');
+      if (w) {
+        const cleaned = w.trim();
+        if (PERSIAN_LETTERS_REGEX.test(cleaned) && countPersianLetters(cleaned) >= 4) {
+          const map = new Map([[cleaned, 1]]);
+          await saveBatchToDB(map);
+          await loadData();
+        } else {
+          alert('واژه نامعتبر است! باید حداقل ۴ حرف فارسی بدون نویسه لاتین باشد.');
+        }
+      }
+    }
+
+    function openPasteModal() {
+      const text = prompt('متن فارسی خود را در کادر زیر Paste کنید:');
+      if (text) {
+        processRawString(text, 'متن_مستقیم');
+      }
+    }
+
+    function exportTXT() {
+      const txt = allWordsList.map(w => w.word).join('\n');
+      downloadFile(new Blob([txt], { type: 'text/plain;charset=utf-8' }), 'wordchin_words.txt');
+    }
+
+    function exportJSON() {
+      const obj = {
+        metadata: { source: "Wordchin Dictionary Builder", version: 1, language: "fa", minimumWordLength: 4 },
+        words: allWordsList.map(w => ({ word: w.word, normalized: w.word, length: w.length, frequency: w.frequency }))
+      };
+      downloadFile(new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json;charset=utf-8' }), 'wordchin_words.json');
+    }
+
+    function exportCSV() {
+      const rows = allWordsList.map(w => '"' + w.word + '",' + w.length + ',' + w.frequency).join('\n');
+      downloadFile(new Blob(['\uFEFFواژه,تعداد حروف,فراوانی\n' + rows], { type: 'text/csv;charset=utf-8' }), 'wordchin_words.csv');
+    }
+
+    function downloadFile(blob, filename) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      a.click();
+    }
+
+    // Auto-init on load
+    window.onload = async () => {
+      await initDB();
+      await loadData();
+      if (allWordsList.length === 0) {
+        await loadSampleData();
+      }
+    };
+  </script>
+</body>
+</html>
