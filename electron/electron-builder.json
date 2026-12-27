@@ -14,6 +14,7 @@
   "asar": true,
   "win": {
     "icon": "icon.png",
+    "requestedExecutionLevel": "asInvoker",
     "target": [
       {
         "target": "portable",
@@ -23,11 +24,11 @@
         "target": "nsis",
         "arch": ["x64"]
       }
-    ],
-    "artifactName": "Wordchin-Dictionary-Builder-${version}-${arch}.${ext}"
+    ]
   },
   "portable": {
-    "artifactName": "Wordchin-Dictionary-Builder-${version}-Portable.exe"
+    "artifactName": "Wordchin-Dictionary-Builder-${version}-Portable.exe",
+    "requestExecutionLevel": "user"
   },
   "nsis": {
     "oneClick": false,

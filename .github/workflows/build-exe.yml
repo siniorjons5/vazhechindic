@@ -1,4 +1,4 @@
-name: Build Windows EXE
+name: Build Windows EXE & Release
 
 on:
   push:
@@ -20,20 +20,37 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
           node-version: 22
 
+      - name: Setup .NET runtime (build environment completeness)
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
       - name: Install web dependencies
         shell: bash
-        run: npm install --legacy-peer-deps
+        run: npm install --legacy-peer-deps --fetch-retries=5 --fetch-retry-mintimeout=15000
 
       - name: Build web app with relative paths for Electron
         shell: bash
         run: npx vite build --base=./
 
-      - name: Stage clean Electron package
+      - name: Bundle offline Persian fonts (Vazirmatn)
+        shell: bash
+        run: |
+          mkdir -p dist/fonts
+          if curl -fsSL --retry 3 "https://github.com/rastikerdar/vazirmatn/raw/master/fonts/webfonts/Vazirmatn-Regular.woff2" -o dist/fonts/Vazirmatn-Regular.woff2 && \
+             curl -fsSL --retry 3 "https://github.com/rastikerdar/vazirmatn/raw/master/fonts/webfonts/Vazirmatn-Bold.woff2" -o dist/fonts/Vazirmatn-Bold.woff2; then
+            node -e "const fs=require('fs');let h=fs.readFileSync('dist/index.html','utf8');const s='<style>@font-face{font-family:\"Vazirmatn\";src:url(\"./fonts/Vazirmatn-Regular.woff2\") format(\"woff2\");font-weight:400;font-style:normal;font-display:swap;}@font-face{font-family:\"Vazirmatn\";src:url(\"./fonts/Vazirmatn-Bold.woff2\") format(\"woff2\");font-weight:700;font-style:normal;font-display:swap;}</style>';fs.writeFileSync('dist/index.html',h.replace('</head>',s+'</head>'));"
+            echo "Offline Vazirmatn fonts bundled successfully."
+          else
+            echo "Warning: Could not download Vazirmatn fonts; system fallback will be used."
+          fi
+
+      - name: Stage clean self-contained Electron package
         shell: bash
         run: |
           mkdir -p desktop-build/dist
@@ -43,10 +60,10 @@ jobs:
           cp electron/electron-builder.json desktop-build/electron-builder.json
           if [ -f build/icon.png ]; then cp build/icon.png desktop-build/icon.png; fi
 
-      - name: Install Electron & electron-builder in staging folder
+      - name: Install Electron & electron-builder
         working-directory: desktop-build
         shell: bash
-        run: npm install --save-dev electron@^33.2.1 electron-builder@^25.1.8
+        run: npm install --save-dev electron@^33.2.1 electron-builder@^25.1.8 --fetch-retries=5 --fetch-retry-mintimeout=15000
 
       - name: Build Windows EXE (Portable + Setup Installer)
         working-directory: desktop-build
@@ -54,6 +71,10 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
         run: npx electron-builder --win --config electron-builder.json --publish never
+
+      - name: Verify generated EXE files
+        shell: bash
+        run: ls -lh release/*.exe
 
       - name: Upload EXE files as GitHub Artifact
         uses: actions/upload-artifact@v4
@@ -63,8 +84,18 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Create GitHub Release (on version tag)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Publish EXE files directly to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'latest' }}
+          name: ${{ startsWith(github.ref, 'refs/tags/') && format('Wordchin Dictionary Builder {0}', github.ref_name) || 'Wordchin Dictionary Builder (Latest)' }}
+          make_latest: 'true'
+          draft: false
+          prerelease: false
           files: release/*.exe
+          body: |
+            ### Wordchin Persian Dictionary Builder (Windows)
+
+            - **Portable (`-Portable.exe`)**: اجرای مستقیم با دوبار کلیک بدون نیاز به نصب و بدون نیاز به پیش‌نیاز اضافه (تمام موتور اجرا، Chromium و Node.js داخل خود فایل قرار دارد).
+            - **Setup (`-Setup.exe`)**: نسخه نصبی با ساخت میانبر دسکتاپ و منوی استارت.
+            - **بدون نیاز به نصب .NET یا WebView2**: این برنامه با Electron بسته‌بندی شده و به‌صورت مستقل و آفلاین روی Windows 10/11 (64-bit) اجرا می‌شود.
