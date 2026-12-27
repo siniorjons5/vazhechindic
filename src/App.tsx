@@ -339,6 +339,7 @@ export default function App() {
               currentRunAccumulator.current,
               fileName,
               {
+                defaultStatus: config.autoApproveOnImport ? 'approved' : 'pending',
                 shouldCancel: () => cancelSaveRef.current,
                 onProgress: (saved, total) => {
                   const pct = total > 0 ? Math.min(100, Math.round((saved / total) * 100)) : 100;
@@ -639,6 +640,7 @@ export default function App() {
               <WordValidationView
                 onUpdateStatus={handleUpdateStatus}
                 onBulkUpdateStatus={handleBulkUpdateStatus}
+                onRefreshAll={refreshAllData}
                 onGoToDatabase={() => setCurrentTab('database')}
               />
             )}

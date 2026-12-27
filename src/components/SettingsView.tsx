@@ -147,6 +147,24 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ config, onUpdateConf
             </div>
           </label>
 
+          {/* Auto Approve On Import */}
+          <label className="flex items-start gap-3 p-3 bg-emerald-500/5 rounded-xl border border-emerald-500/20 cursor-pointer hover:border-emerald-500/40 transition-colors">
+            <input
+              type="checkbox"
+              checked={Boolean(config.autoApproveOnImport)}
+              onChange={(e) => handleChange('autoApproveOnImport', e.target.checked)}
+              className="w-4 h-4 rounded text-emerald-500 focus:ring-emerald-500 mt-0.5 accent-emerald-500"
+            />
+            <div>
+              <div className="text-xs font-bold text-emerald-300">
+                تأیید خودکار واژگان هنگام ورود فایل (مناسب لیست‌های معتبر)
+              </div>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                اگر این گزینه فعال باشد، تمام کلمات استخراج‌شده از فایل‌های جدید مستقیماً با وضعیت «تأییدشده» ذخیره می‌شوند و نیازی به بازبینی دستی نیست.
+              </p>
+            </div>
+          </label>
+
           {/* ZWNJ Strategy */}
           <div className="p-3 bg-slate-900/60 rounded-xl border border-slate-800 space-y-2">
             <label className="block text-xs font-bold text-slate-200">

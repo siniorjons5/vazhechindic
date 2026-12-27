@@ -17,6 +17,7 @@ const CHUNK_SIZE = 2500;
 export interface UpsertBatchOptions {
   onProgress?: (saved: number, total: number, inserted: number, updated: number) => void;
   shouldCancel?: () => boolean;
+  defaultStatus?: ValidationStatus;
 }
 
 class DatabaseService {
@@ -145,6 +146,7 @@ class DatabaseService {
 
     const now = Date.now();
     const sourceLabel = fileName || 'متن مستقیم';
+    const initialStatus: ValidationStatus = options?.defaultStatus || 'pending';
     const entries = Array.from(wordCounts.entries());
     const initialCount = await this.getStoreCount(WORDS_STORE);
     const fastInsertMode = initialCount === 0;
@@ -190,7 +192,7 @@ class DatabaseService {
                 normalized: word,
                 length: countPersianLetters(word),
                 frequency: addedFreq,
-                validationStatus: 'pending',
+                validationStatus: initialStatus,
                 firstSeenFile: sourceLabel,
                 createdAt: now,
                 updatedAt: now,
@@ -215,7 +217,7 @@ class DatabaseService {
                     normalized: word,
                     length: countPersianLetters(word),
                     frequency: addedFreq,
-                    validationStatus: 'pending',
+                    validationStatus: initialStatus,
                     firstSeenFile: sourceLabel,
                     createdAt: now,
                     updatedAt: now,
@@ -404,6 +406,122 @@ class DatabaseService {
         tx.onabort = () => reject(tx.error || new Error('Transaction aborted'));
       });
     }
+  }
+
+  /**
+   * Fast native index counts for validation statuses (O(1) per status)
+   */
+  public async getStatusCounts(): Promise<{ pending: number; approved: number; rejected: number }> {
+    await this.getDB();
+    const [pending, approved, rejected] = await Promise.all([
+      this.getIndexCount('validationStatus', IDBKeyRange.only('pending')),
+      this.getIndexCount('validationStatus', IDBKeyRange.only('approved')),
+      this.getIndexCount('validationStatus', IDBKeyRange.only('rejected')),
+    ]);
+    return { pending, approved, rejected };
+  }
+
+  /**
+   * Fast validation queue loader (stops at limit instead of loading 440k+ words!)
+   */
+  public async getValidationQueue(
+    mode: 'pending' | 'single_freq' | 'long_words' | 'with_zwnj',
+    limit: number = 100
+  ): Promise<WordEntry[]> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction([WORDS_STORE], 'readonly');
+      const store = tx.objectStore(WORDS_STORE);
+
+      let source: IDBObjectStore | IDBIndex = store;
+      let range: IDBKeyRange | null = null;
+
+      if (mode === 'pending') {
+        source = store.index('validationStatus');
+        range = IDBKeyRange.only('pending');
+      } else if (mode === 'single_freq') {
+        source = store.index('frequency');
+        range = IDBKeyRange.only(1);
+      } else if (mode === 'long_words') {
+        source = store.index('length');
+        range = IDBKeyRange.lowerBound(8);
+      }
+
+      const results: WordEntry[] = [];
+      const req = source.openCursor(range);
+      req.onsuccess = (e) => {
+        const cursor = (e.target as IDBRequest).result as IDBCursorWithValue | null;
+        if (!cursor || results.length >= limit) {
+          resolve(results);
+          return;
+        }
+        const entry = cursor.value as WordEntry;
+        if (mode !== 'with_zwnj' || entry.word.includes('\u200C')) {
+          results.push(entry);
+        }
+        cursor.continue();
+      };
+      req.onerror = () => reject(req.error);
+      tx.onabort = () => reject(tx.error || new Error('Transaction aborted'));
+    });
+  }
+
+  /**
+   * Approve (or change status of) ALL records matching fromStatus in chunked transactions.
+   * Safe for 500,000+ words with live progress updates and zero UI freeze.
+   */
+  public async bulkUpdateAllStatus(
+    targetStatus: ValidationStatus,
+    fromStatus: ValidationStatus = 'pending',
+    onProgress?: (updated: number, total: number) => void
+  ): Promise<number> {
+    const db = await this.getDB();
+    const total = await this.getIndexCount('validationStatus', IDBKeyRange.only(fromStatus));
+    if (total === 0) return 0;
+
+    let updatedTotal = 0;
+    const now = Date.now();
+
+    while (true) {
+      // Grab a chunk of matching primary keys via the validationStatus index
+      const chunkKeys = await new Promise<string[]>((resolve, reject) => {
+        const tx = db.transaction([WORDS_STORE], 'readonly');
+        const index = tx.objectStore(WORDS_STORE).index('validationStatus');
+        const req = index.getAllKeys(IDBKeyRange.only(fromStatus), CHUNK_SIZE);
+        req.onsuccess = () => resolve((req.result as string[]) || []);
+        req.onerror = () => reject(req.error);
+        tx.onabort = () => reject(tx.error || new Error('Transaction aborted'));
+      });
+
+      if (chunkKeys.length === 0) break;
+
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction([WORDS_STORE], 'readwrite');
+        const store = tx.objectStore(WORDS_STORE);
+        for (let i = 0; i < chunkKeys.length; i++) {
+          const getReq = store.get(chunkKeys[i]);
+          getReq.onsuccess = () => {
+            const entry = getReq.result as WordEntry | undefined;
+            if (entry) {
+              entry.validationStatus = targetStatus;
+              entry.updatedAt = now;
+              store.put(entry);
+            }
+          };
+        }
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error || new Error('Transaction aborted'));
+      });
+
+      updatedTotal += chunkKeys.length;
+      onProgress?.(Math.min(updatedTotal, total), total);
+
+      // Yield to event loop so React updates progress bar smoothly
+      await new Promise<void>((r) => setTimeout(r, 0));
+    }
+
+    return updatedTotal;
   }
 
   /**

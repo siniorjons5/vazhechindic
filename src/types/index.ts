@@ -32,6 +32,7 @@ export interface ExtractionConfig {
   removeNumbers: boolean; // فارسی، عربی، انگلیسی
   removePunctuation: boolean;
   chunkSizeBytes: number; // e.g. 1MB = 1024 * 1024
+  autoApproveOnImport?: boolean; // auto-mark imported words as approved
 }
 
 export interface ExtractionStats {
