@@ -58,7 +58,7 @@ export const ExportView: React.FC<ExportViewProps> = ({ config, onDataReset }) =
           source: 'Wordchin Dictionary Builder',
           version: 1,
           language: 'fa',
-          minimumWordLength: config.minimumWordLength || 4,
+          minimumWordLength: config.minimumWordLength || 3,
           generatedAt: new Date().toISOString(),
           totalUniqueWords: words.length,
         },
@@ -187,7 +187,7 @@ export const ExportView: React.FC<ExportViewProps> = ({ config, onDataReset }) =
     const tokens = norm.split(/[\\s\\r\\n\\t,،.؛;:!؟?«»"'/\\\\|()[\\]{}<>_\\-—–+*&%$#@^~\`=]+/);
     tokens.forEach(tok => {
       const cleaned = tok.replace(/^[\\s\\u200C]+/, '').replace(/[\\s\\u200C]+$/, '');
-      if (/^[آابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهیئء\\u200C]+$/.test(cleaned) && countLetters(cleaned) >= 4) {
+      if (/^[آابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهیئء\\u200C]+$/.test(cleaned) && countLetters(cleaned) >= 3) {
         dictionary.set(cleaned, (dictionary.get(cleaned) || 0) + 1);
       }
     });
@@ -225,7 +225,7 @@ export const ExportView: React.FC<ExportViewProps> = ({ config, onDataReset }) =
 
   function exportJSON() {
     const json = JSON.stringify({
-      metadata: { source: "Wordchin Dictionary Builder", version: 1, language: "fa", minimumWordLength: 4 },
+      metadata: { source: "Wordchin Dictionary Builder", version: 1, language: "fa", minimumWordLength: 3 },
       words: Array.from(dictionary.entries()).map(([word, freq]) => ({ word, length: countLetters(word), frequency: freq }))
     }, null, 2);
     const blob = new Blob([json], {type: 'application/json;charset=utf-8'});

@@ -95,7 +95,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         {/* Unique Words */}
         <div className="bg-[#111827] border border-slate-800 rounded-2xl p-4 flex flex-col justify-between relative overflow-hidden group hover:border-slate-700 transition-all">
           <div className="flex items-center justify-between text-slate-400 mb-2">
-            <span className="text-xs font-medium text-slate-300">واژگان یکتا (حداقل ۴ حرف)</span>
+            <span className="text-xs font-medium text-slate-300">واژگان یکتا (حداقل ۳ حرف)</span>
             <div className="w-8 h-8 rounded-lg bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center text-cyan-400">
               <BookOpen className="w-4 h-4" />
             </div>

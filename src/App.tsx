@@ -31,16 +31,23 @@ export default function App() {
   const [isAddWordModalOpen, setIsAddWordModalOpen] = useState<boolean>(false);
   const [globalSearchTerm, setGlobalSearchTerm] = useState<string>('');
 
-  // Configuration
+  // Configuration (one-time migration from minLength 4 -> 3 for existing users)
   const [config, setConfig] = useState<ExtractionConfig>(() => {
     const saved = localStorage.getItem('wordchin_config');
     if (saved) {
       try {
-        return JSON.parse(saved);
+        const parsed = JSON.parse(saved) as ExtractionConfig;
+        if (localStorage.getItem('wordchin_min3_migrated') !== '1' && parsed.minimumWordLength === 4) {
+          parsed.minimumWordLength = 3;
+          localStorage.setItem('wordchin_config', JSON.stringify(parsed));
+          localStorage.setItem('wordchin_min3_migrated', '1');
+        }
+        return parsed;
       } catch {
         return DEFAULT_EXTRACTION_CONFIG;
       }
     }
+    localStorage.setItem('wordchin_min3_migrated', '1');
     return DEFAULT_EXTRACTION_CONFIG;
   });
 
@@ -647,7 +654,9 @@ export default function App() {
 
             {currentTab === 'frequency' && <FrequencyAnalysisView />}
 
-            {currentTab === 'wordchin' && <WordchinCompatibilityView />}
+            {currentTab === 'wordchin' && (
+              <WordchinCompatibilityView onDataChanged={refreshAllData} />
+            )}
 
             {currentTab === 'export' && (
               <ExportView config={config} onDataReset={refreshAllData} />

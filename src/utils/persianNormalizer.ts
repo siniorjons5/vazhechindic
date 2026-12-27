@@ -222,7 +222,7 @@ export function comparePersianWords(a: string, b: string): number {
 }
 
 export const DEFAULT_EXTRACTION_CONFIG: ExtractionConfig = {
-  minimumWordLength: 4,
+  minimumWordLength: 3,
   maximumWordLength: 0,
   normalizeArabicLetters: true,
   removeDiacritics: true,

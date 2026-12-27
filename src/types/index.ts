@@ -24,7 +24,7 @@ export interface ImportFileRecord {
 }
 
 export interface ExtractionConfig {
-  minimumWordLength: number; // default: 4
+  minimumWordLength: number; // default: 3
   maximumWordLength?: number; // optional, 0 or undefined for no limit
   normalizeArabicLetters: boolean; // ي -> ی, ك -> ک, ۀ -> ه
   removeDiacritics: boolean; // اعراب

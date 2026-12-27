@@ -52,18 +52,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ config, onUpdateConf
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
             <label className="block text-xs font-semibold text-slate-200 mb-1">
-              حداقل تعداد حروف مجاز (پیش‌فرض قانون وردچین: ۴ حرف):
+              حداقل تعداد حروف مجاز (پیش‌فرض وردچین: ۳ حرف):
             </label>
             <input
               type="number"
               min={2}
               max={10}
               value={config.minimumWordLength}
-              onChange={(e) => handleChange('minimumWordLength', Math.max(2, parseInt(e.target.value) || 4))}
+              onChange={(e) => handleChange('minimumWordLength', Math.max(2, parseInt(e.target.value) || 3))}
               className="w-full bg-[#0E1524] border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500 font-mono"
             />
             <p className="text-[11px] text-slate-400 mt-1">
-              کلماتی مانند «من»، «تو»، «یکی» حذف شده و واژگانی مانند «کتاب»، «زندگی»، «آسمان» نگهداری می‌شوند.
+              کلمات ۱ و ۲ حرفی (مثل «من»، «تو») حذف شده و واژگان ۳ حرفی تا بلند (مثل «یکی»، «کتاب»، «زندگی»، «دانشگاه‌ها») نگهداری می‌شوند.
             </p>
           </div>
 

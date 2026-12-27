@@ -185,8 +185,9 @@ export const VocabularyTable: React.FC<VocabularyTableProps> = ({
             }
             className="w-full bg-[#0E1524] border border-slate-700 rounded-lg px-2 py-1.5 text-slate-200 focus:outline-none focus:border-emerald-500"
           >
-            <option value="">همه طول‌ها (۴+ حرف)</option>
-            <option value="4">فقط ۴ حرفی (مناسب مراحل ۴ حرفی)</option>
+            <option value="">همه طول‌ها (۳+ حرف)</option>
+            <option value="3">فقط ۳ حرفی</option>
+            <option value="4">فقط ۴ حرفی</option>
             <option value="5">فقط ۵ حرفی</option>
             <option value="6">فقط ۶ حرفی</option>
             <option value="7">فقط ۷ حرفی</option>

@@ -525,6 +525,138 @@ class DatabaseService {
   }
 
   /**
+   * Instant word counts for each specified letter length using the 'length' index
+   */
+  public async getLengthCounts(lengths: number[]): Promise<Record<number, number>> {
+    await this.getDB();
+    const pairs = await Promise.all(
+      lengths.map(async (len) => {
+        const count = await this.getIndexCount('length', IDBKeyRange.only(len));
+        return [len, count] as const;
+      })
+    );
+    const result: Record<number, number> = {};
+    pairs.forEach(([len, count]) => {
+      result[len] = count;
+    });
+    return result;
+  }
+
+  /**
+   * Fast paginated query for words of a specific length (3..8+ letters).
+   * Avoids loading the entire 500k+ word database into memory.
+   */
+  public async getWordsByLengthPage(
+    targetLength: number,
+    minFreq: number = 1,
+    searchTerm: string = '',
+    page: number = 1,
+    pageSize: number = 120
+  ): Promise<{ words: WordEntry[]; totalCount: number }> {
+    const db = await this.getDB();
+    const skip = Math.max(0, (page - 1) * pageSize);
+    const term = searchTerm.trim();
+
+    // Fast path: no substring search and minFreq <= 1
+    if (!term && minFreq <= 1) {
+      const totalCount = await this.getIndexCount('length', IDBKeyRange.only(targetLength));
+      const words = await new Promise<WordEntry[]>((resolve, reject) => {
+        const tx = db.transaction([WORDS_STORE], 'readonly');
+        const index = tx.objectStore(WORDS_STORE).index('length');
+        const results: WordEntry[] = [];
+        let advanced = false;
+        const req = index.openCursor(IDBKeyRange.only(targetLength));
+
+        req.onsuccess = (e) => {
+          const cursor = (e.target as IDBRequest).result as IDBCursorWithValue | null;
+          if (!cursor) {
+            resolve(results);
+            return;
+          }
+          if (!advanced && skip > 0) {
+            advanced = true;
+            cursor.advance(skip);
+            return;
+          }
+          const entry = cursor.value as WordEntry;
+          if (entry.validationStatus !== 'rejected') {
+            results.push(entry);
+            if (results.length >= pageSize) {
+              resolve(results);
+              return;
+            }
+          }
+          cursor.continue();
+        };
+        req.onerror = () => reject(req.error);
+        tx.onabort = () => reject(tx.error || new Error('Transaction aborted'));
+      });
+      return { words, totalCount };
+    }
+
+    // Filtered path using the 'length' index (still only scans that single length bucket!)
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction([WORDS_STORE], 'readonly');
+      const index = tx.objectStore(WORDS_STORE).index('length');
+      const results: WordEntry[] = [];
+      let totalCount = 0;
+      const req = index.openCursor(IDBKeyRange.only(targetLength));
+
+      req.onsuccess = (e) => {
+        const cursor = (e.target as IDBRequest).result as IDBCursorWithValue | null;
+        if (!cursor) {
+          resolve({ words: results, totalCount });
+          return;
+        }
+        const entry = cursor.value as WordEntry;
+        const ok =
+          entry.validationStatus !== 'rejected' &&
+          entry.frequency >= minFreq &&
+          (!term || entry.word.includes(term));
+
+        if (ok) {
+          if (totalCount >= skip && results.length < pageSize) {
+            results.push(entry);
+          }
+          totalCount++;
+        }
+        cursor.continue();
+      };
+      req.onerror = () => reject(req.error);
+      tx.onabort = () => reject(tx.error || new Error('Transaction aborted'));
+    });
+  }
+
+  /**
+   * Read all non-rejected words of a single length for export (never scans other lengths)
+   */
+  public async getAllWordsByLength(targetLength: number, minFreq: number = 1): Promise<WordEntry[]> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction([WORDS_STORE], 'readonly');
+      const index = tx.objectStore(WORDS_STORE).index('length');
+      const results: WordEntry[] = [];
+      const req = index.openCursor(IDBKeyRange.only(targetLength));
+
+      req.onsuccess = (e) => {
+        const cursor = (e.target as IDBRequest).result as IDBCursorWithValue | null;
+        if (!cursor) {
+          results.sort((a, b) => b.frequency - a.frequency);
+          resolve(results);
+          return;
+        }
+        const entry = cursor.value as WordEntry;
+        if (entry.validationStatus !== 'rejected' && entry.frequency >= minFreq) {
+          results.push(entry);
+        }
+        cursor.continue();
+      };
+      req.onerror = () => reject(req.error);
+      tx.onabort = () => reject(tx.error || new Error('Transaction aborted'));
+    });
+  }
+
+  /**
    * Fast paginated word lookup.
    * Uses native IndexedDB indexes + cursor.advance() when no substring search is active,
    * making page loading instant even with 500,000+ words.

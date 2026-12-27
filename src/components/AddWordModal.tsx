@@ -23,7 +23,7 @@ export const AddWordModal: React.FC<AddWordModalProps> = ({
   if (!isOpen) return null;
 
   const letterCount = countPersianLetters(word);
-  const isValid = isValidPersianWord(word) && letterCount >= 4;
+  const isValid = isValidPersianWord(word) && letterCount >= 3;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -39,8 +39,8 @@ export const AddWordModal: React.FC<AddWordModalProps> = ({
       return;
     }
 
-    if (letterCount < 4) {
-      setError('طبق قوانین بازی وردچین، طول واژه باید حداقل ۴ حرف فارسی باشد.');
+    if (letterCount < 3) {
+      setError('طبق قوانین جدید وردچین، طول واژه باید حداقل ۳ حرف فارسی باشد.');
       return;
     }
 
@@ -108,7 +108,7 @@ export const AddWordModal: React.FC<AddWordModalProps> = ({
               <span>تعداد حروف فارسی: {letterCount} حرف</span>
               {word && (
                 <span className={isValid ? 'text-emerald-400 font-medium' : 'text-amber-400 font-medium'}>
-                  {isValid ? 'واژه معتبر و مجاز' : 'حداقل ۴ حرف فارسی بدون نویسه لاتین/عدد'}
+                  {isValid ? 'واژه معتبر و مجاز' : 'حداقل ۳ حرف فارسی بدون نویسه لاتین/عدد'}
                 </span>
               )}
             </div>
@@ -154,7 +154,7 @@ export const AddWordModal: React.FC<AddWordModalProps> = ({
             </button>
             <button
               type="submit"
-              disabled={isSubmitting || !word.trim() || letterCount < 4}
+              disabled={isSubmitting || !word.trim() || letterCount < 3}
               className="px-5 py-2 text-xs font-bold text-emerald-950 bg-emerald-400 hover:bg-emerald-300 disabled:opacity-50 disabled:pointer-events-none rounded-lg transition-colors shadow-md shadow-emerald-950"
             >
               {isSubmitting ? 'در حال ثبت...' : 'ثبت در بانک واژگان'}

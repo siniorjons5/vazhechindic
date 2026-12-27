@@ -94,7 +94,7 @@ async function startExtraction(payload) {
   resumeResolver = null;
 
   const chunkSize = config.chunkSizeBytes || (1024 * 1024 * 2); // 2MB chunk default
-  const minLen = config.minimumWordLength || 4;
+  const minLen = config.minimumWordLength || 3;
   const maxLen = config.maximumWordLength || 0;
   const totalBytes = file ? file.size : (new TextEncoder().encode(rawText || '')).length;
 

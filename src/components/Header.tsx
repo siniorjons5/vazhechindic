@@ -33,7 +33,7 @@ export const Header: React.FC<HeaderProps> = ({
       case 'frequency':
         return { title: 'تحلیل بسامد و فراوانی', subtitle: 'نمودارهای توزیع آماری و کلمات پرتکرار' };
       case 'wordchin':
-        return { title: 'سازگاری با بازی وردچین', subtitle: 'فیلتر اختصاصی کلمات ۴، ۵، ۶ و ۷ حرفی برای مراحل بازی' };
+        return { title: 'سازگاری با بازی وردچین', subtitle: 'فیلتر اختصاصی کلمات ۳، ۴، ۵، ۶، ۷ و ۸ حرفی برای مراحل بازی' };
       case 'export':
         return { title: 'خروجی و ذخیره‌سازی', subtitle: 'دریافت خروجی‌های TXT، JSON، CSV و نسخه مستقل آفلاین' };
       case 'settings':

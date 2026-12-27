@@ -168,7 +168,7 @@ export const FrequencyAnalysisView: React.FC = () => {
             <div className="py-12 text-center text-xs text-slate-400">در حال محاسبه طول‌ها...</div>
           ) : (
             <div className="space-y-3">
-              {[4, 5, 6, 7, 8, 9, 10].map((len) => {
+              {[3, 4, 5, 6, 7, 8, 9, 10].map((len) => {
                 const count = lengthDistribution[len] || 0;
                 const percent = totalAnalyzed > 0 ? Math.round((count / totalAnalyzed) * 100) : 0;
 
