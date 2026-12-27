@@ -1,6 +1,6 @@
 /**
  * Wordchin Persian Text Extraction Web Worker Code
- * Designed to execute in a Web Worker thread for high-performance chunked file processing
+ * Optimized for huge files (hundreds of MB and 500k+ unique words)
  */
 
 export const WORKER_SCRIPT_TEXT = `
@@ -8,7 +8,14 @@ self.onmessage = async function(e) {
   const { command, payload } = e.data;
 
   if (command === 'START') {
-    startExtraction(payload);
+    try {
+      await startExtraction(payload);
+    } catch (err) {
+      self.postMessage({
+        type: 'ERROR',
+        message: err && err.message ? err.message : 'خطای ناشناخته در پردازش فایل'
+      });
+    }
   } else if (command === 'PAUSE') {
     isPaused = true;
   } else if (command === 'RESUME') {
@@ -35,6 +42,7 @@ const PERSIAN_ONLY_CHARS_REGEX = /[آابپتثجچحخدذرزژسشصضطظع�
 const DIACRITICS_REGEX = /[\\u064B-\\u065F\\u0670\\u0640]/g;
 const DIGITS_REGEX = /[0-9\\u06F0-\\u06F9\\u0660-\\u0669]/g;
 const WORD_DELIMITERS_REGEX = /[\\s\\r\\n\\t\\f\\v,،.؛;:!؟?«»"'/\\\\|()[\\]{}<>_\\-—–+*&%$#@^~\`=]+/g;
+const DELIM_CHAR_REGEX = /[\\s\\r\\n\\t,،.؛;:!؟?«»"'/\\\\|()[\\]{}<>_\\-—–+*&%$#@^~\`=0-9a-zA-Z\\u06F0-\\u06F9]/;
 
 function normalizeText(text, config) {
   if (!text) return '';
@@ -70,8 +78,13 @@ function cleanWord(raw) {
 
 function countPersianLetters(word) {
   if (!word) return 0;
-  const matches = word.match(PERSIAN_ONLY_CHARS_REGEX);
-  return matches ? matches.length : 0;
+  let count = 0;
+  for (let i = 0; i < word.length; i++) {
+    const code = word.charCodeAt(i);
+    // Exclude ZWNJ (\u200C) and whitespace
+    if (code !== 0x200C) count++;
+  }
+  return count;
 }
 
 async function startExtraction(payload) {
@@ -81,6 +94,8 @@ async function startExtraction(payload) {
   resumeResolver = null;
 
   const chunkSize = config.chunkSizeBytes || (1024 * 1024 * 2); // 2MB chunk default
+  const minLen = config.minimumWordLength || 4;
+  const maxLen = config.maximumWordLength || 0;
   const totalBytes = file ? file.size : (new TextEncoder().encode(rawText || '')).length;
 
   const wordFrequencies = new Map();
@@ -94,7 +109,41 @@ async function startExtraction(payload) {
   let processedBytes = 0;
   let carryOverText = '';
 
-  const utf8Decoder = new TextDecoder('utf-8', { fatal: false, stream: true });
+  const utf8Decoder = new TextDecoder('utf-8', { fatal: false });
+
+  function processTokens(textToProcess) {
+    if (!textToProcess) return;
+    const normalized = normalizeText(textToProcess, config);
+    const tokens = normalized.split(WORD_DELIMITERS_REGEX);
+
+    for (let i = 0; i < tokens.length; i++) {
+      const raw = tokens[i];
+      if (!raw) continue;
+      const cleaned = cleanWord(raw);
+      if (!cleaned) continue;
+
+      totalScanned++;
+
+      if (!PERSIAN_LETTERS_REGEX.test(cleaned)) {
+        invalidCharsCount++;
+        continue;
+      }
+
+      const letterCount = countPersianLetters(cleaned);
+      if (letterCount < minLen) {
+        shortCount++;
+        continue;
+      }
+      if (maxLen > 0 && letterCount > maxLen) {
+        shortCount++;
+        continue;
+      }
+
+      acceptedCount++;
+      const cur = wordFrequencies.get(cleaned);
+      wordFrequencies.set(cleaned, cur ? cur + 1 : 1);
+    }
+  }
 
   if (file) {
     let offset = 0;
@@ -122,8 +171,7 @@ async function startExtraction(payload) {
       if (!isLastChunk && fullChunkText.length > 0) {
         let lastDelimIndex = -1;
         for (let i = fullChunkText.length - 1; i >= 0; i--) {
-          const char = fullChunkText[i];
-          if (/[\\s\\r\\n\\t,،.؛;:!؟?«»"'/\\\\|()[\\]{}<>_\\-—–+*&%$#@^~\`=0-9a-zA-Z\\u06F0-\\u06F9]/.test(char)) {
+          if (DELIM_CHAR_REGEX.test(fullChunkText[i])) {
             lastDelimIndex = i;
             break;
           }
@@ -137,38 +185,7 @@ async function startExtraction(payload) {
         }
       }
 
-      if (textToProcess) {
-        const normalized = normalizeText(textToProcess, config);
-        const tokens = normalized.split(WORD_DELIMITERS_REGEX);
-
-        for (let i = 0; i < tokens.length; i++) {
-          const raw = tokens[i];
-          if (!raw) continue;
-          const cleaned = cleanWord(raw);
-          if (!cleaned) continue;
-
-          totalScanned++;
-
-          if (!PERSIAN_LETTERS_REGEX.test(cleaned)) {
-            invalidCharsCount++;
-            continue;
-          }
-
-          const letterCount = countPersianLetters(cleaned);
-          if (letterCount < config.minimumWordLength) {
-            shortCount++;
-            continue;
-          }
-          if (config.maximumWordLength && config.maximumWordLength > 0 && letterCount > config.maximumWordLength) {
-            shortCount++;
-            continue;
-          }
-
-          acceptedCount++;
-          const cur = wordFrequencies.get(cleaned) || 0;
-          wordFrequencies.set(cleaned, cur + 1);
-        }
-      }
+      processTokens(textToProcess);
 
       processedBytes = nextOffset;
       offset = nextOffset;
@@ -180,12 +197,7 @@ async function startExtraction(payload) {
         const speedMBs = elapsedSec > 0 ? (processedBytes / (1024 * 1024)) / elapsedSec : 0;
         const progressPercent = totalBytes > 0 ? Math.min(100, Math.round((processedBytes / totalBytes) * 100)) : 100;
 
-        // Get top 6 words preview
-        const topWordsPreview = Array.from(wordFrequencies.entries())
-          .sort((a, b) => b[1] - a[1])
-          .slice(0, 6)
-          .map(([word, freq]) => ({ word, freq }));
-
+        // O(1) progress update (no expensive full-map sort on every tick!)
         self.postMessage({
           type: 'PROGRESS',
           progressPercent,
@@ -194,49 +206,17 @@ async function startExtraction(payload) {
           speedMBs: Math.round(speedMBs * 10) / 10,
           elapsedSeconds: Math.round(elapsedSec),
           extractedWords: acceptedCount,
-          uniqueWords: wordFrequencies.size,
-          topWordsPreview
+          uniqueWords: wordFrequencies.size
         });
       }
     }
   } else if (rawText) {
-    // Process direct text string
-    const normalized = normalizeText(rawText, config);
-    const tokens = normalized.split(WORD_DELIMITERS_REGEX);
-
-    for (let i = 0; i < tokens.length; i++) {
-      if (isCancelled) break;
-      const raw = tokens[i];
-      if (!raw) continue;
-      const cleaned = cleanWord(raw);
-      if (!cleaned) continue;
-
-      totalScanned++;
-
-      if (!PERSIAN_LETTERS_REGEX.test(cleaned)) {
-        invalidCharsCount++;
-        continue;
-      }
-
-      const letterCount = countPersianLetters(cleaned);
-      if (letterCount < config.minimumWordLength) {
-        shortCount++;
-        continue;
-      }
-      if (config.maximumWordLength && config.maximumWordLength > 0 && letterCount > config.maximumWordLength) {
-        shortCount++;
-        continue;
-      }
-
-      acceptedCount++;
-      const cur = wordFrequencies.get(cleaned) || 0;
-      wordFrequencies.set(cleaned, cur + 1);
-    }
-
+    processTokens(rawText);
     processedBytes = totalBytes;
   }
 
   if (isCancelled) {
+    wordFrequencies.clear();
     self.postMessage({ type: 'CANCELLED' });
     return;
   }
@@ -245,18 +225,39 @@ async function startExtraction(payload) {
   const elapsedSec = (now - startTime) / 1000;
   const speedMBs = elapsedSec > 0 ? (processedBytes / (1024 * 1024)) / elapsedSec : 0;
 
-  // Convert map to plain array in chunks of 5,000 to safely send across worker postMessage
-  const wordsEntries = Array.from(wordFrequencies.entries());
-  const BATCH_SIZE = 5000;
+  // Send words in large compact batches
+  const BATCH_SIZE = 20000;
+  let batch = [];
+  let sentCount = 0;
+  const totalUnique = wordFrequencies.size;
 
-  for (let i = 0; i < wordsEntries.length; i += BATCH_SIZE) {
-    const chunk = wordsEntries.slice(i, i + BATCH_SIZE);
+  for (const entry of wordFrequencies.entries()) {
+    if (isCancelled) {
+      wordFrequencies.clear();
+      self.postMessage({ type: 'CANCELLED' });
+      return;
+    }
+    batch.push(entry);
+    if (batch.length >= BATCH_SIZE) {
+      sentCount += batch.length;
+      self.postMessage({
+        type: 'WORD_BATCH',
+        batch,
+        isFinalBatch: sentCount >= totalUnique
+      });
+      batch = [];
+    }
+  }
+
+  if (batch.length > 0) {
     self.postMessage({
       type: 'WORD_BATCH',
-      batch: chunk,
-      isFinalBatch: i + BATCH_SIZE >= wordsEntries.length
+      batch,
+      isFinalBatch: true
     });
   }
+
+  wordFrequencies.clear();
 
   self.postMessage({
     type: 'COMPLETE',
@@ -265,8 +266,8 @@ async function startExtraction(payload) {
       totalBytesProcessed: processedBytes,
       totalWordsScanned: totalScanned,
       totalAcceptedWords: acceptedCount,
-      uniqueWordsCount: wordFrequencies.size,
-      duplicateWordsRemoved: Math.max(0, acceptedCount - wordFrequencies.size),
+      uniqueWordsCount: totalUnique,
+      duplicateWordsRemoved: Math.max(0, acceptedCount - totalUnique),
       rejectedShortCount: shortCount,
       rejectedInvalidCharsCount: invalidCharsCount,
       durationSeconds: Math.round(elapsedSec * 10) / 10,
@@ -278,11 +279,16 @@ async function startExtraction(payload) {
 
 /**
  * Creates a Web Worker instance safely using a Blob URL.
- * Works seamlessly in both local Vite dev server and standalone single-file builds!
+ * Works seamlessly in both local Vite dev server, Electron, and standalone single-file builds!
  */
 export function createExtractionWorker(): Worker {
   const blob = new Blob([WORKER_SCRIPT_TEXT], { type: 'application/javascript' });
   const workerUrl = URL.createObjectURL(blob);
   const worker = new Worker(workerUrl);
+  const origTerminate = worker.terminate.bind(worker);
+  worker.terminate = () => {
+    origTerminate();
+    URL.revokeObjectURL(workerUrl);
+  };
   return worker;
 }

@@ -88,6 +88,9 @@ export default function App() {
   const [liveState, setLiveState] = useState<LiveProcessingState>({
     isProcessing: false,
     isPaused: false,
+    phase: 'idle',
+    statusMessage: '',
+    errorMessage: undefined,
     currentFileName: '',
     currentFileIndex: 0,
     totalFiles: 0,
@@ -97,11 +100,14 @@ export default function App() {
     elapsedSeconds: 0,
     extractedWordsInRun: 0,
     uniqueWordsInRun: 0,
+    savedWordsInRun: 0,
+    totalWordsToSave: 0,
     progressPercent: 0,
   });
 
   const workerRef = useRef<Worker | null>(null);
   const currentRunAccumulator = useRef<Map<string, number>>(new Map());
+  const cancelSaveRef = useRef<boolean>(false);
 
   // Save config
   const handleUpdateConfig = (newConfig: ExtractionConfig) => {
@@ -129,16 +135,19 @@ export default function App() {
     }
   }, [filter, page, pageSize]);
 
-  // Initial DB connection and starter data seeding if empty
+  // Initialize DB once on mount (never re-seed on filter/page changes!)
   useEffect(() => {
+    let mounted = true;
     const initApp = async () => {
       try {
         await dbService.getDB();
+        if (!mounted) return;
         setIsDbConnected(true);
 
         const existingStats = await dbService.getStats();
-        if (existingStats.uniqueWordsCount === 0) {
-          // Pre-seed starter Persian dictionary so user immediately sees a live dashboard matching the screenshot
+        const hasSeeded = localStorage.getItem('wordchin_seeded') === '1';
+
+        if (existingStats.uniqueWordsCount === 0 && !hasSeeded) {
           const starterWords = new Map<string, number>([
             ['زندگی', 14280],
             ['انسان', 12940],
@@ -172,16 +181,29 @@ export default function App() {
             date: 'امروز',
             status: 'completed',
           });
+          localStorage.setItem('wordchin_seeded', '1');
         }
 
-        await refreshAllData();
+        if (mounted) {
+          await refreshAllData();
+        }
       } catch (err) {
         console.error('IndexedDB initialization error:', err);
       }
     };
 
     initApp();
-  }, [refreshAllData]);
+    return () => {
+      mounted = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Refresh table and stats when filter, page, or pageSize changes
+  useEffect(() => {
+    if (!isDbConnected) return;
+    refreshAllData();
+  }, [isDbConnected, refreshAllData]);
 
   // Handle global search sync with table filter
   const handleGlobalSearch = (term: string) => {
@@ -203,15 +225,33 @@ export default function App() {
     setSelectedFiles((prev) => prev.filter((_, i) => i !== index));
   };
 
-  // Start processing files or text via Web Worker
+  // Start processing files or text via Web Worker + chunked IndexedDB persistence
   const processItem = (file?: File, rawText?: string, title?: string): Promise<void> => {
     return new Promise((resolve) => {
       const fileName = file ? file.name : (title || 'متن مستقیم');
       const totalBytes = file ? file.size : new Blob([rawText || '']).size;
+      const runStartedAt = performance.now();
+      let settled = false;
+
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        if (workerRef.current) {
+          workerRef.current.terminate();
+          workerRef.current = null;
+        }
+        currentRunAccumulator.current.clear();
+        resolve();
+      };
+
+      cancelSaveRef.current = false;
 
       setLiveState({
         isProcessing: true,
         isPaused: false,
+        phase: 'extracting',
+        statusMessage: `در حال استخراج از ${fileName}...`,
+        errorMessage: undefined,
         currentFileName: fileName,
         currentFileIndex: 1,
         totalFiles: 1,
@@ -221,10 +261,11 @@ export default function App() {
         elapsedSeconds: 0,
         extractedWordsInRun: 0,
         uniqueWordsInRun: 0,
+        savedWordsInRun: 0,
+        totalWordsToSave: 0,
         progressPercent: 0,
       });
 
-      // Cleanup existing worker
       if (workerRef.current) {
         workerRef.current.terminate();
         workerRef.current = null;
@@ -234,12 +275,26 @@ export default function App() {
       const worker = createExtractionWorker();
       workerRef.current = worker;
 
+      worker.onerror = (err) => {
+        console.error('Worker error:', err);
+        setLiveState((prev) => ({
+          ...prev,
+          isProcessing: false,
+          isPaused: false,
+          phase: 'error',
+          statusMessage: 'خطا در پردازش فایل',
+          errorMessage: err.message || 'خطا در اجرای Web Worker',
+        }));
+        finish();
+      };
+
       worker.onmessage = async (e) => {
         const { type, ...data } = e.data;
 
         if (type === 'PROGRESS') {
           setLiveState((prev) => ({
             ...prev,
+            phase: 'extracting',
             progressPercent: data.progressPercent,
             processedBytes: data.processedBytes,
             totalBytes: data.totalBytes,
@@ -250,52 +305,121 @@ export default function App() {
           }));
         } else if (type === 'WORD_BATCH') {
           const batch = data.batch as Array<[string, number]>;
-          batch.forEach(([w, f]) => {
-            const cur = currentRunAccumulator.current.get(w) || 0;
-            currentRunAccumulator.current.set(w, cur + f);
-          });
+          for (let i = 0; i < batch.length; i++) {
+            const [w, f] = batch[i];
+            const cur = currentRunAccumulator.current.get(w);
+            currentRunAccumulator.current.set(w, cur ? cur + f : f);
+          }
         } else if (type === 'STATUS') {
           setLiveState((prev) => ({ ...prev, isPaused: data.status === 'paused' }));
-        } else if (type === 'COMPLETE') {
-          // Commit accumulated words to IndexedDB
-          await dbService.upsertBatch(currentRunAccumulator.current, fileName);
-
-          // Save import history
-          const historyRecord: ImportFileRecord = {
-            id: 'import_' + Date.now(),
-            fileName,
-            fileSize: totalBytes,
-            extractedWords: data.stats.totalAcceptedWords,
-            uniqueWords: data.stats.uniqueWordsCount,
-            date: new Date().toLocaleDateString('fa-IR'),
-            status: 'completed',
-            durationSeconds: data.stats.durationSeconds,
-          };
-          await dbService.saveImportRecord(historyRecord);
-
+        } else if (type === 'ERROR') {
           setLiveState((prev) => ({
             ...prev,
             isProcessing: false,
-            progressPercent: 100,
+            isPaused: false,
+            phase: 'error',
+            statusMessage: 'خطا در استخراج واژگان',
+            errorMessage: data.message || 'خطای نامشخص در پردازش فایل',
+          }));
+          finish();
+        } else if (type === 'COMPLETE') {
+          const totalUniqueToSave = currentRunAccumulator.current.size;
+
+          setLiveState((prev) => ({
+            ...prev,
+            phase: 'saving',
+            statusMessage: `در حال ذخیره‌سازی ${totalUniqueToSave.toLocaleString('fa-IR')} واژه یکتا در پایگاه داده...`,
+            progressPercent: 0,
+            savedWordsInRun: 0,
+            totalWordsToSave: totalUniqueToSave,
           }));
 
-          await refreshAllData();
-          worker.terminate();
-          workerRef.current = null;
-          resolve();
+          try {
+            const saveResult = await dbService.upsertBatch(
+              currentRunAccumulator.current,
+              fileName,
+              {
+                shouldCancel: () => cancelSaveRef.current,
+                onProgress: (saved, total) => {
+                  const pct = total > 0 ? Math.min(100, Math.round((saved / total) * 100)) : 100;
+                  const elapsedSec = Math.round((performance.now() - runStartedAt) / 1000);
+                  setLiveState((prev) => ({
+                    ...prev,
+                    phase: 'saving',
+                    progressPercent: pct,
+                    savedWordsInRun: saved,
+                    totalWordsToSave: total,
+                    elapsedSeconds: elapsedSec,
+                    statusMessage: `در حال ذخیره‌سازی در پایگاه داده (${saved.toLocaleString('fa-IR')} از ${total.toLocaleString('fa-IR')})`,
+                  }));
+                },
+              }
+            );
+
+            if (saveResult.cancelled) {
+              setLiveState((prev) => ({
+                ...prev,
+                isProcessing: false,
+                isPaused: false,
+                phase: 'idle',
+                statusMessage: 'ذخیره‌سازی لغو شد',
+              }));
+              await refreshAllData();
+              finish();
+              return;
+            }
+
+            const totalElapsedSec = Math.round(((performance.now() - runStartedAt) / 1000) * 10) / 10;
+
+            const historyRecord: ImportFileRecord = {
+              id: 'import_' + Date.now(),
+              fileName,
+              fileSize: totalBytes,
+              extractedWords: data.stats.totalAcceptedWords,
+              uniqueWords: data.stats.uniqueWordsCount,
+              date: new Date().toLocaleDateString('fa-IR'),
+              status: 'completed',
+              durationSeconds: totalElapsedSec,
+            };
+            await dbService.saveImportRecord(historyRecord);
+
+            setLiveState((prev) => ({
+              ...prev,
+              isProcessing: false,
+              isPaused: false,
+              phase: 'completed',
+              progressPercent: 100,
+              elapsedSeconds: Math.round(totalElapsedSec),
+              statusMessage: `تکمیل شد — ${data.stats.uniqueWordsCount.toLocaleString('fa-IR')} واژه یکتا ذخیره شد`,
+            }));
+
+            await refreshAllData();
+          } catch (err) {
+            console.error('Failed to save words to IndexedDB:', err);
+            setLiveState((prev) => ({
+              ...prev,
+              isProcessing: false,
+              isPaused: false,
+              phase: 'error',
+              statusMessage: 'خطا در ذخیره‌سازی در پایگاه داده',
+              errorMessage:
+                err instanceof Error ? err.message : 'خطا در ذخیره واژگان در IndexedDB',
+            }));
+          } finally {
+            finish();
+          }
         } else if (type === 'CANCELLED') {
           setLiveState((prev) => ({
             ...prev,
             isProcessing: false,
             isPaused: false,
+            phase: 'idle',
+            statusMessage: 'پردازش لغو شد',
           }));
-          worker.terminate();
-          workerRef.current = null;
-          resolve();
+          finish();
         }
       };
 
-      // Start worker
       worker.postMessage({
         command: 'START',
         payload: {
@@ -330,10 +454,13 @@ export default function App() {
     }
   };
 
-  // Cancel extraction
+  // Cancel extraction (works during BOTH extraction and IndexedDB saving!)
   const handleCancelExtraction = () => {
-    if (!workerRef.current || !liveState.isProcessing) return;
-    workerRef.current.postMessage({ command: 'CANCEL' });
+    if (!liveState.isProcessing) return;
+    cancelSaveRef.current = true;
+    if (workerRef.current) {
+      workerRef.current.postMessage({ command: 'CANCEL' });
+    }
   };
 
   // Process text pasted from modal

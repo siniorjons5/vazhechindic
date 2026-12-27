@@ -52,6 +52,9 @@ export interface ExtractionStats {
 export interface LiveProcessingState {
   isProcessing: boolean;
   isPaused: boolean;
+  phase?: 'idle' | 'extracting' | 'saving' | 'completed' | 'error';
+  statusMessage?: string;
+  errorMessage?: string;
   currentFileName: string;
   currentFileIndex: number;
   totalFiles: number;
@@ -61,6 +64,8 @@ export interface LiveProcessingState {
   elapsedSeconds: number;
   extractedWordsInRun: number;
   uniqueWordsInRun: number;
+  savedWordsInRun?: number;
+  totalWordsToSave?: number;
   progressPercent: number;
 }
 

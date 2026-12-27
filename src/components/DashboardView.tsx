@@ -84,7 +84,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <FileText className="w-4 h-4" />
             </div>
           </div>
-          <div className="text-2xl lg:text-3xl font-black text-white font-mono tracking-tight">
+          <div className="text-2xl lg:text-3xl font-black text-white tabular-nums tracking-tight">
             {stats.totalWordsScanned.toLocaleString('fa-IR')}
           </div>
           <div className="mt-2 flex items-center gap-1.5 text-[11px] text-slate-400">
@@ -100,7 +100,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <BookOpen className="w-4 h-4" />
             </div>
           </div>
-          <div className="text-2xl lg:text-3xl font-black text-cyan-300 font-mono tracking-tight">
+          <div className="text-2xl lg:text-3xl font-black text-cyan-300 tabular-nums tracking-tight">
             {stats.uniqueWordsCount.toLocaleString('fa-IR')}
           </div>
           <div className="mt-2 flex items-center gap-1.5 text-[11px] text-slate-400">
@@ -116,7 +116,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <CheckCircle2 className="w-4 h-4" />
             </div>
           </div>
-          <div className="text-2xl lg:text-3xl font-black text-emerald-400 font-mono tracking-tight">
+          <div className="text-2xl lg:text-3xl font-black text-emerald-400 tabular-nums tracking-tight">
             {stats.approvedWordsCount.toLocaleString('fa-IR')}
           </div>
           <div className="mt-2 flex items-center gap-1.5 text-[11px] text-slate-400">
@@ -132,7 +132,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <Clock className="w-4 h-4" />
             </div>
           </div>
-          <div className="text-2xl lg:text-3xl font-black text-amber-400 font-mono tracking-tight">
+          <div className="text-2xl lg:text-3xl font-black text-amber-400 tabular-nums tracking-tight">
             {stats.pendingReviewCount.toLocaleString('fa-IR')}
           </div>
           <div className="mt-2 flex items-center gap-1.5 text-[11px] text-slate-400">
@@ -274,34 +274,57 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 />
                 <span>نمایشگر لحظه‌ای پردازش</span>
               </h2>
-              <div className="text-xs font-mono text-slate-400">
-                {liveState.isProcessing
-                  ? liveState.isPaused
-                    ? 'متوقف شده (Pause)'
-                    : 'در حال پردازش...'
-                  : 'آماده به کار'}
+              <div className={`text-xs font-medium ${liveState.phase === 'error' ? 'text-rose-400' : liveState.phase === 'saving' ? 'text-cyan-400' : 'text-slate-400'}`}>
+                {liveState.phase === 'error'
+                  ? 'خطا رخ داد'
+                  : liveState.isProcessing
+                    ? liveState.isPaused
+                      ? 'متوقف شده (Pause)'
+                      : liveState.phase === 'saving'
+                        ? 'در حال ذخیره‌سازی در دیتابیس...'
+                        : 'در حال استخراج...'
+                    : liveState.phase === 'completed'
+                      ? 'تکمیل شد'
+                      : 'آماده به کار'}
               </div>
             </div>
+
+            {liveState.errorMessage && (
+              <div className="mb-3 p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300 flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-400" />
+                <span>{liveState.errorMessage}</span>
+              </div>
+            )}
 
             <div className="space-y-3">
               <div>
                 <div className="flex items-center justify-between text-xs mb-1.5">
-                  <span className="text-slate-400">
-                    وظیفه جاری:{' '}
-                    <span className="text-slate-200 font-medium">
-                      {liveState.isProcessing
-                        ? liveState.currentFileName || 'استخراج متون فارسی'
-                        : 'آماده برای دریافت فایل'}
-                    </span>
+                  <span className="text-slate-400 truncate pl-2">
+                    {liveState.statusMessage || (
+                      <>
+                        وظیفه جاری:{' '}
+                        <span className="text-slate-200 font-medium">
+                          {liveState.isProcessing
+                            ? liveState.currentFileName || 'استخراج متون فارسی'
+                            : 'آماده برای دریافت فایل'}
+                        </span>
+                      </>
+                    )}
                   </span>
-                  <span className="font-mono font-bold text-emerald-400">
+                  <span className="font-mono font-bold text-emerald-400 shrink-0">
                     {liveState.progressPercent}%
                   </span>
                 </div>
                 {/* Progress Bar */}
                 <div className="w-full h-2.5 bg-slate-900 rounded-full overflow-hidden border border-slate-800">
                   <div
-                    className="h-full bg-gradient-to-r from-teal-500 to-emerald-400 transition-all duration-200"
+                    className={`h-full transition-all duration-200 ${
+                      liveState.phase === 'saving'
+                        ? 'bg-gradient-to-r from-cyan-500 to-emerald-400'
+                        : liveState.phase === 'error'
+                          ? 'bg-rose-500'
+                          : 'bg-gradient-to-r from-teal-500 to-emerald-400'
+                    }`}
                     style={{ width: `${liveState.progressPercent}%` }}
                   />
                 </div>
@@ -310,22 +333,26 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               {/* Real-time Telemetry Grid */}
               <div className="grid grid-cols-2 gap-2 pt-2 text-xs">
                 <div className="p-2.5 bg-slate-900/60 rounded-xl border border-slate-800/80">
-                  <div className="text-[11px] text-slate-400">حجم پردازش‌شده</div>
-                  <div className="font-mono font-semibold text-slate-200 mt-0.5">
-                    {formatBytes(liveState.processedBytes)} / {formatBytes(liveState.totalBytes)}
+                  <div className="text-[11px] text-slate-400">
+                    {liveState.phase === 'saving' ? 'ذخیره در پایگاه داده' : 'حجم پردازش‌شده'}
+                  </div>
+                  <div className="tabular-nums font-semibold text-slate-200 mt-0.5">
+                    {liveState.phase === 'saving' && liveState.totalWordsToSave
+                      ? `${(liveState.savedWordsInRun || 0).toLocaleString('fa-IR')} / ${liveState.totalWordsToSave.toLocaleString('fa-IR')}`
+                      : `${formatBytes(liveState.processedBytes)} / ${formatBytes(liveState.totalBytes)}`}
                   </div>
                 </div>
 
                 <div className="p-2.5 bg-slate-900/60 rounded-xl border border-slate-800/80">
                   <div className="text-[11px] text-slate-400">سرعت پردازش</div>
-                  <div className="font-mono font-semibold text-emerald-400 mt-0.5">
+                  <div className="tabular-nums font-semibold text-emerald-400 mt-0.5">
                     {liveState.processingSpeedMBs.toLocaleString('fa-IR')} مگابایت/ثانیه
                   </div>
                 </div>
 
                 <div className="p-2.5 bg-slate-900/60 rounded-xl border border-slate-800/80">
                   <div className="text-[11px] text-slate-400">کلمات استخراج‌شده</div>
-                  <div className="font-mono font-semibold text-slate-200 mt-0.5">
+                  <div className="tabular-nums font-semibold text-slate-200 mt-0.5">
                     {liveState.extractedWordsInRun.toLocaleString('fa-IR')}
                   </div>
                 </div>
@@ -341,22 +368,24 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               {/* Pause / Cancel Buttons */}
               {liveState.isProcessing && (
                 <div className="pt-2 flex items-center justify-end gap-2">
-                  <button
-                    onClick={onPauseResumeExtraction}
-                    className="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 transition-colors flex items-center gap-1.5"
-                  >
-                    {liveState.isPaused ? (
-                      <>
-                        <Play className="w-3.5 h-3.5 fill-slate-200" />
-                        <span>ادامه</span>
-                      </>
-                    ) : (
-                      <>
-                        <Pause className="w-3.5 h-3.5 fill-slate-200" />
-                        <span>توقف موقت</span>
-                      </>
-                    )}
-                  </button>
+                  {liveState.phase !== 'saving' && (
+                    <button
+                      onClick={onPauseResumeExtraction}
+                      className="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 transition-colors flex items-center gap-1.5"
+                    >
+                      {liveState.isPaused ? (
+                        <>
+                          <Play className="w-3.5 h-3.5 fill-slate-200" />
+                          <span>ادامه</span>
+                        </>
+                      ) : (
+                        <>
+                          <Pause className="w-3.5 h-3.5 fill-slate-200" />
+                          <span>توقف موقت</span>
+                        </>
+                      )}
+                    </button>
+                  )}
                   <button
                     onClick={onCancelExtraction}
                     className="px-3.5 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-300 text-xs font-semibold transition-colors flex items-center gap-1.5"
