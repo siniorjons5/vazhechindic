@@ -1,0 +1,40 @@
+{
+  "$schema": "https://raw.githubusercontent.com/electron-userland/electron-builder/master/packages/app-builder-lib/scheme.json",
+  "appId": "com.wordchin.dictionarybuilder",
+  "productName": "Wordchin Dictionary Builder",
+  "directories": {
+    "output": "../release"
+  },
+  "files": [
+    "main.cjs",
+    "package.json",
+    "icon.png",
+    "dist/**/*"
+  ],
+  "asar": true,
+  "win": {
+    "icon": "icon.png",
+    "target": [
+      {
+        "target": "portable",
+        "arch": ["x64"]
+      },
+      {
+        "target": "nsis",
+        "arch": ["x64"]
+      }
+    ],
+    "artifactName": "Wordchin-Dictionary-Builder-${version}-${arch}.${ext}"
+  },
+  "portable": {
+    "artifactName": "Wordchin-Dictionary-Builder-${version}-Portable.exe"
+  },
+  "nsis": {
+    "oneClick": false,
+    "perMachine": false,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true,
+    "artifactName": "Wordchin-Dictionary-Builder-${version}-Setup.exe"
+  }
+}

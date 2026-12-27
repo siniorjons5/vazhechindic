@@ -1,0 +1,9 @@
+{
+  "name": "wordchin-dictionary-builder",
+  "productName": "Wordchin Dictionary Builder",
+  "version": "1.0.0",
+  "description": "Wordchin Persian Dictionary Builder - استخراج حرفه‌ای و ساخت بانک واژگان زبان فارسی",
+  "author": "Wordchin",
+  "main": "main.cjs",
+  "private": true
+}
